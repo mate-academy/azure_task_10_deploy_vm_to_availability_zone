@@ -1,0 +1,26 @@
+{
+  "ResourceGroupName": "mate-azure-task-10",
+  "Location": "denmarkeast",
+  "VirtualMachines": [
+    {
+      "Name": "matebox-zone1",
+      "Zone": "1",
+      "VMSize": "Standard_B1s"
+    },
+    {
+      "Name": "matebox-zone2",
+      "Zone": "2",
+      "VMSize": "Standard_B1s"
+    }
+  ],
+  "Image": "Ubuntu2204",
+  "NetworkSecurityGroup": "defaultnsg",
+  "VirtualNetwork": "vnet",
+  "Subnet": "default",
+  "SSHKey": "linuxboxsshkey",
+  "AvailabilityZones": [
+    "1",
+    "2"
+  ],
+  "ValidationStatus": "Passed"
+}
