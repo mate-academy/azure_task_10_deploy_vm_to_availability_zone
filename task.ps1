@@ -1,4 +1,4 @@
-$location = "westus2" # any region that is available in your Azure subscription
+$location = "canadacentral" # any region that is available in your Azure subscription
 $resourceGroupName = "mate-azure-task-10"
 $networkSecurityGroupName = "defaultnsg"
 $virtualNetworkName = "vnet"
@@ -8,8 +8,8 @@ $subnetAddressPrefix = "10.0.0.0/24"
 $sshKeyName = "linuxboxsshkey"
 $sshKeyPublicKey = Get-Content "~/.ssh/id_rsa.pub" 
 $vmName = "matebox"
-$vmImage = "Ubuntu2204"
-$vmSize = "Standard_B1s"
+$vmUserName = "azureuser" #$vmImage = "Ubuntu2204"
+$vmSize = "Standard_B2pts_v2"
 
 Write-Host "Creating a resource group $resourceGroupName ..."
 New-AzResourceGroup -Name $resourceGroupName -Location $location
@@ -33,14 +33,26 @@ New-AzSshKey -Name $sshKeyName -ResourceGroupName $resourceGroupName -PublicKey 
 # and set same zone you would set on the VM, but this is not required in this task. 
 # New-AzPublicIpAddress -Name $publicIpAddressName -ResourceGroupName $resourceGroupName -Location $location -Sku Basic -AllocationMethod Dynamic -DomainNameLabel "random32987"
 
-New-AzVm `
--ResourceGroupName $resourceGroupName `
--Name $vmName `
--Location $location `
--image $vmImage `
--size $vmSize `
--SubnetName $subnetName `
--VirtualNetworkName $virtualNetworkName `
--SecurityGroupName $networkSecurityGroupName `
--SshKeyName $sshKeyName 
-# -PublicIpAddressName $publicIpAddressName
+$vnet = Get-AzVirtualNetwork -Name $virtualNetworkName -ResourceGroupName $resourceGroupName
+$nsg = Get-AzNetworkSecurityGroup -Name $networkSecurityGroupName -ResourceGroupName $resourceGroupName
+$sshKey = Get-AzSshKey -ResourceGroupName $resourceGroupName -Name $sshKeyName
+
+$zones = "2", "3"
+
+foreach ($zone in $zones) {
+    $name = "$vmName-$zone"
+    Write-Host "Creating a virtual machine $name in zone $zone ..."
+
+    $nic = New-AzNetworkInterface -Name "$name-nic" -ResourceGroupName $resourceGroupName -Location $location -SubnetId $vnet.Subnets[0].Id -NetworkSecurityGroupId $nsg.Id
+
+    $vmCredential = New-Object System.Management.Automation.PSCredential ($vmUserName, (New-Object System.Security.SecureString))
+
+    $vmConfig = New-AzVMConfig -VMName $name -VMSize $vmSize -Zone $zone -SecurityType "Standard"
+    $vmConfig = Set-AzVMOperatingSystem -VM $vmConfig -Linux -ComputerName $name -Credential $vmCredential -DisablePasswordAuthentication
+    $vmConfig = Set-AzVMSourceImage -VM $vmConfig -PublisherName "Canonical" -Offer "0001-com-ubuntu-server-jammy" -Skus "22_04-lts-arm64" -Version "latest"
+    $vmConfig = Add-AzVMNetworkInterface -VM $vmConfig -Id $nic.Id
+    $vmConfig = Add-AzVMSshPublicKey -VM $vmConfig -KeyData $sshKey.publicKey -Path "/home/$vmUserName/.ssh/authorized_keys"
+    $vmConfig = Set-AzVMBootDiagnostic -VM $vmConfig -Disable
+
+    New-AzVM -ResourceGroupName $resourceGroupName -Location $location -VM $vmConfig
+}
